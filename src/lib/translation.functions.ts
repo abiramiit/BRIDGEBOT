@@ -1,69 +1,34 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { getLanguageName } from "./languages";
 
 async function translateText(
-  apiKey: string,
   transcript: string,
   sourceLang: string,
   targetLang: string,
 ): Promise<string> {
-  const prompt = `You are a safety-critical industrial translation engine. Translate from ${getLanguageName(sourceLang)} to ${getLanguageName(targetLang)}. Rules: 1) Preserve safety urgency and intent exactly. 2) Use industrial worksite vocabulary. 3) Return ONLY the translated text, no explanation, no quotes.\n\n${transcript}`;
+  if (sourceLang === targetLang) return transcript;
 
-  // Try models in order until one succeeds
-  const models = [
-    "gemini-1.5-flash",
-    "gemini-1.5-flash-8b",
-    "gemini-2.0-flash-lite",
-  ];
+  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(transcript)}&langpair=${sourceLang}|${targetLang}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Translation request failed (${res.status})`);
 
-  for (const model of models) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-        },
-      );
-      if (res.status === 429 || res.status === 403) continue; // try next model
-      if (!res.ok) throw new Error(`Translation failed (${res.status}): ${await res.text().catch(() => "")}`);
-      const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text = (json.candidates?.[0]?.content?.parts?.[0]?.text ?? "").trim();
-      if (text) return text;
-    } catch (e) {
-      if (models.indexOf(model) === models.length - 1) throw e;
-    }
+  const json = (await res.json()) as {
+    responseStatus: number;
+    responseData?: { translatedText?: string };
+    responseDetails?: string;
+  };
+
+  if (json.responseStatus !== 200) {
+    throw new Error(`Translation failed: ${json.responseDetails ?? json.responseStatus}`);
   }
-  throw new Error("All translation models quota exceeded. Please add billing to your Gemini project at https://console.cloud.google.com/billing");
-}
 
-async function broadcast(
-  supabaseUrl: string,
-  serviceKey: string,
-  topic: string,
-  event: string,
-  payload: unknown,
-) {
-  const res = await fetch(`${supabaseUrl}/realtime/v1/api/broadcast`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-    },
-    body: JSON.stringify({ messages: [{ topic, event, payload }] }),
-  });
-  if (!res.ok) {
-    console.error("Realtime broadcast failed", res.status, await res.text().catch(() => ""));
-  }
+  const text = json.responseData?.translatedText?.trim();
+  if (!text) throw new Error("Empty translation response");
+  return text;
 }
 
 const InputSchema = z.object({
-  roomId: z.string().uuid(),
+  roomId: z.string(),
   transcript: z.string().min(1),
   sourceLang: z.string().min(2).max(8),
   targetLangs: z.array(z.string().min(2).max(8)).min(1).max(10),
@@ -72,48 +37,35 @@ const InputSchema = z.object({
 export const translateAndBroadcast = createServerFn({ method: "POST" })
   .validator((data: unknown) => InputSchema.parse(data))
   .handler(async ({ data }) => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    const supabaseUrl = process.env.SUPABASE_URL;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!apiKey) throw new Error("GEMINI_API_KEY missing");
-    if (!supabaseUrl || !serviceKey) throw new Error("Supabase env missing");
-
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const topic = `room:${data.roomId}`;
     const t0 = Date.now();
 
     const results = await Promise.allSettled(
       data.targetLangs.map(async (targetLang) => {
-        const start = Date.now();
-        const translated =
-          targetLang === data.sourceLang
-            ? data.transcript
-            : await translateText(apiKey, data.transcript, data.sourceLang, targetLang);
-        const latency = Date.now() - start;
-
-        await broadcast(supabaseUrl, serviceKey, topic, "translation", {
-          targetLang,
-          text: translated,
-        });
-
-        await supabaseAdmin.from("translation_logs").insert({
-          room_id: data.roomId,
-          source_lang: data.sourceLang,
-          target_lang: targetLang,
-          transcript_snippet: data.transcript.slice(0, 200),
-          translation_snippet: translated.slice(0, 200),
-          latency_ms: latency,
-        });
-
-        return { targetLang, latency };
+        const translated = await translateText(data.transcript, data.sourceLang, targetLang);
+        return { targetLang, text: translated };
       }),
     );
 
     const totalMs = Date.now() - t0;
-    const ok = results.filter((r) => r.status === "fulfilled").length;
+    const translations = results
+      .filter((r): r is PromiseFulfilledResult<{ targetLang: string; text: string }> => r.status === "fulfilled")
+      .map((r) => r.value);
     const failed = results
       .filter((r): r is PromiseRejectedResult => r.status === "rejected")
       .map((r) => String(r.reason?.message ?? r.reason));
 
-    return { transcript: data.transcript, totalMs, ok, failed };
+    return { transcript: data.transcript, totalMs, translations, failed };
+  });
+
+const SingleSchema = z.object({
+  transcript: z.string().min(1),
+  sourceLang: z.string().min(2).max(8),
+  targetLang: z.string().min(2).max(8),
+});
+
+export const translateSingle = createServerFn({ method: "POST" })
+  .validator((data: unknown) => SingleSchema.parse(data))
+  .handler(async ({ data }) => {
+    const text = await translateText(data.transcript, data.sourceLang, data.targetLang);
+    return { text, targetLang: data.targetLang };
   });

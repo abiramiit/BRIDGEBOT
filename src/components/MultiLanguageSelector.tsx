@@ -11,6 +11,7 @@ export function MultiLanguageSelector({ value, onChange, exclude }: Props) {
     if (value.includes(code)) onChange(value.filter((c) => c !== code));
     else onChange([...value, code]);
   };
+
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {LANGUAGES.filter((l) => l.code !== exclude).map((l) => {
@@ -20,14 +21,17 @@ export function MultiLanguageSelector({ value, onChange, exclude }: Props) {
             key={l.code}
             type="button"
             onClick={() => toggle(l.code)}
-            className={`rounded-lg border px-3 py-2 text-left text-sm transition ${
+            className={`relative rounded-lg border px-3 py-2 text-left text-sm transition-all ${
               on
-                ? "border-primary bg-primary/20 text-primary-foreground"
-                : "border-border bg-card text-foreground/80 hover:border-primary/50"
+                ? "border-primary bg-primary text-primary-foreground shadow-md"
+                : "border-border bg-card text-foreground hover:border-primary hover:bg-primary/10"
             }`}
           >
-            <div className="font-medium">{l.nativeName}</div>
-            <div className="text-xs opacity-70">{l.name}</div>
+            {on && (
+              <span className="absolute right-2 top-2 text-[10px] font-bold">✓</span>
+            )}
+            <div className="font-semibold">{l.nativeName}</div>
+            <div className={`text-xs ${on ? "opacity-80" : "opacity-60"}`}>{l.name}</div>
           </button>
         );
       })}

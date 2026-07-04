@@ -1,29 +1,31 @@
-// Supported languages for BridgeBot. Voices map to OpenAI gpt-4o-mini-tts voice names.
-// All voices work across languages — the model handles the accent from text.
-
 export interface Language {
   code: string;
   name: string;
   nativeName: string;
   bcp47: string;
-  voice: "alloy" | "ash" | "ballad" | "coral" | "echo" | "sage" | "shimmer" | "verse";
+  bcp47Fallbacks: string[];
 }
 
 export const LANGUAGES: Language[] = [
-  { code: "en", name: "English",  nativeName: "English",    bcp47: "en-US", voice: "alloy" },
-  { code: "es", name: "Spanish",  nativeName: "Español",    bcp47: "es-ES", voice: "coral" },
-  { code: "fr", name: "French",   nativeName: "Français",   bcp47: "fr-FR", voice: "shimmer" },
-  { code: "hi", name: "Hindi",    nativeName: "हिन्दी",      bcp47: "hi-IN", voice: "sage" },
-  { code: "ta", name: "Tamil",    nativeName: "தமிழ்",       bcp47: "ta-IN", voice: "verse" },
-  { code: "te", name: "Telugu",   nativeName: "తెలుగు",      bcp47: "te-IN", voice: "ash" },
-  { code: "bn", name: "Bengali",  nativeName: "বাংলা",       bcp47: "bn-IN", voice: "ballad" },
-  { code: "tl", name: "Tagalog",  nativeName: "Tagalog",    bcp47: "fil-PH", voice: "echo" },
-  { code: "zh", name: "Mandarin", nativeName: "中文",         bcp47: "zh-CN", voice: "alloy" },
-  { code: "ar", name: "Arabic",   nativeName: "العربية",     bcp47: "ar-SA", voice: "sage" },
+  { code: "en", name: "English",  nativeName: "English",  bcp47: "en-US",  bcp47Fallbacks: ["en-GB", "en-AU", "en"] },
+  { code: "es", name: "Spanish",  nativeName: "Español",  bcp47: "es-ES",  bcp47Fallbacks: ["es-US", "es-MX", "es"] },
+  { code: "fr", name: "French",   nativeName: "Français", bcp47: "fr-FR",  bcp47Fallbacks: ["fr-CA", "fr"] },
+  { code: "hi", name: "Hindi",    nativeName: "हिन्दी",    bcp47: "hi-IN",  bcp47Fallbacks: ["hi"] },
+  { code: "ta", name: "Tamil",    nativeName: "தமிழ்",     bcp47: "ta-IN",  bcp47Fallbacks: ["ta-LK", "ta"] },
+  { code: "te", name: "Telugu",   nativeName: "తెలుగు",    bcp47: "te-IN",  bcp47Fallbacks: ["te"] },
+  { code: "bn", name: "Bengali",  nativeName: "বাংলা",     bcp47: "bn-IN",  bcp47Fallbacks: ["bn-BD", "bn"] },
+  { code: "tl", name: "Tagalog",  nativeName: "Tagalog",  bcp47: "fil-PH", bcp47Fallbacks: ["tl-PH", "tl", "fil"] },
+  { code: "zh", name: "Mandarin", nativeName: "中文",       bcp47: "zh-CN",  bcp47Fallbacks: ["zh-TW", "zh-HK", "zh"] },
 ];
 
 export function getBcp47(code: string): string {
   return getLanguage(code)?.bcp47 ?? code;
+}
+
+export function getBcp47Fallbacks(code: string): string[] {
+  const lang = getLanguage(code);
+  if (!lang) return [code];
+  return [lang.bcp47, ...lang.bcp47Fallbacks];
 }
 
 export function getLanguage(code: string): Language | undefined {
