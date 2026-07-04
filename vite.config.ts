@@ -10,6 +10,14 @@ export default defineConfig({
   tanstackStart: {
     server: { entry: "server" },
   },
+  // Force Nitro to run outside the Lovable sandbox and target Vercel.
+  // Without this, the library skips Nitro entirely on non-sandbox builds
+  // and the dist/ folder only contains a static client bundle with no
+  // server handler — Vercel has nothing to route requests to, so every
+  // URL returns 404: NOT_FOUND.
+  nitro: {
+    preset: "vercel",
+  },
   vite: {
     optimizeDeps: {
       include: ["use-sync-external-store/shim/with-selector"],
